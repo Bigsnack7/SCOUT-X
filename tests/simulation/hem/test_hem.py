@@ -360,6 +360,103 @@ def test_far_peer_refused() -> None:
     assert "above_max_distance" in r["peer_decision"]["rejected_peers"][0]["reasons"]
 
 
+def test_eligible_rejects_future_timestamp_beyond_tolerance() -> None:
+    now = 1_800_000_000.0
+    peer = good_peer()
+    peer.last_seen = now + settings.hem.peer_future_timestamp_tolerance_seconds + 0.001
+    registry = PeerRegistry()
+    registry.update(peer)
+
+    assert registry.eligible(LAT, LON, now) == []
+
+
+def test_eligible_accepts_future_timestamp_within_tolerance() -> None:
+    now = 1_800_000_000.0
+    peer = good_peer()
+    peer.last_seen = now + 1.0
+    registry = PeerRegistry()
+    registry.update(peer)
+
+    assert registry.eligible(LAT, LON, now)[0][0] is peer
+
+
+def test_eligible_tolerance_boundary_is_inclusive() -> None:
+    now = 1_800_000_000.0
+    tolerance = settings.hem.peer_future_timestamp_tolerance_seconds
+    boundary_peer = good_peer(pid="boundary")
+    boundary_peer.last_seen = now + tolerance
+    over_peer = good_peer(pid="over")
+    over_peer.last_seen = now + tolerance + 0.001
+    registry = PeerRegistry()
+    registry.update(boundary_peer)
+    registry.update(over_peer)
+
+    eligible = registry.eligible(LAT, LON, now)
+
+    assert [peer.peer_id for peer, _distance in eligible] == ["boundary"]
+
+
+def test_eligible_stale_and_fresh_timestamps() -> None:
+    now = 1_800_000_000.0
+    stale = good_peer(pid="stale")
+    stale.last_seen = now - settings.hem.peer_stale_limit_seconds - 0.001
+    fresh_peer = good_peer(pid="fresh")
+    fresh_peer.last_seen = now - settings.hem.peer_stale_limit_seconds
+    registry = PeerRegistry()
+    registry.update(stale)
+    registry.update(fresh_peer)
+
+    eligible = registry.eligible(LAT, LON, now)
+
+    assert [peer.peer_id for peer, _distance in eligible] == ["fresh"]
+
+
+def test_select_skips_future_peer_and_selects_valid_peer() -> None:
+    now = 1_800_000_000.0
+    future = good_peer(pid="future")
+    future.last_seen = now + settings.hem.peer_future_timestamp_tolerance_seconds + 1
+    valid = good_peer(pid="valid")
+    valid.last_seen = now - 1
+    registry = PeerRegistry()
+    registry.update(future)
+    registry.update(valid)
+
+    decision = registry.select(LAT, LON, now, lambda _peer: True)
+
+    assert decision.chosen_peer is valid
+    assert "future_peer_timestamp" in decision.rejected_peers[0].reasons
+
+
+def test_select_all_future_peers_returns_no_choice() -> None:
+    now = 1_800_000_000.0
+    first = good_peer(pid="future-A")
+    first.last_seen = now + settings.hem.peer_future_timestamp_tolerance_seconds + 1
+    second = good_peer(pid="future-B")
+    second.last_seen = now + settings.hem.peer_future_timestamp_tolerance_seconds + 2
+    registry = PeerRegistry()
+    registry.update(first)
+    registry.update(second)
+
+    decision = registry.select(LAT, LON, now, lambda _peer: True)
+
+    assert decision.chosen_peer is None
+    assert decision.chosen_score is None
+    assert decision.scored_peers == ()
+    assert len(decision.rejected_peers) == 2
+
+
+@pytest.mark.parametrize(
+    "invalid_timestamp", [None, float("nan"), float("inf"), -float("inf")]
+)
+def test_eligible_rejects_invalid_timestamp_values(invalid_timestamp: object) -> None:
+    peer = good_peer()
+    peer.last_seen = invalid_timestamp  # type: ignore[assignment]
+    registry = PeerRegistry()
+    registry.update(peer)
+
+    assert registry.eligible(LAT, LON, 1_800_000_000.0) == []
+
+
 def test_peer_score_is_explained_and_ties_break_by_peer_id() -> None:
     last_seen = time.time()
     first = good_peer(pid="drone-A")

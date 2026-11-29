@@ -184,6 +184,7 @@ class HEMConfig(BaseModel):
     peer_minimum_trust: float = Field(default=0.70, ge=0, le=1)
     peer_minimum_link: float = Field(default=0.40, ge=0, le=1)
     peer_stale_limit_seconds: float = Field(default=10.0, ge=0)
+    peer_future_timestamp_tolerance_seconds: float = Field(default=3.0, ge=0)
     peer_weight_trust: float = Field(default=0.30, ge=0, le=1)
     peer_weight_link: float = Field(default=0.25, ge=0, le=1)
     peer_weight_distance: float = Field(default=0.15, ge=0, le=1)

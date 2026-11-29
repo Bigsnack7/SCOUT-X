@@ -262,7 +262,7 @@ class Peer:
     trust: float
     link_quality: float
     secret: bytes | bytearray | None
-    last_seen: float = 0.0
+    last_seen: float | None = 0.0
     capacity_bytes: int = settings.hem.peer_capacity_bytes
     accepted_bytes: int = 0
 
@@ -324,8 +324,39 @@ class PeerRegistry:
         self.peers: dict[str, Peer] = {}
 
     def update(self, peer: Peer) -> None:
-        peer.last_seen = peer.last_seen or time.time()
+        if peer.last_seen == 0.0:
+            peer.last_seen = time.time()
         self.peers[peer.peer_id] = peer
+
+    @staticmethod
+    def _timestamp_status(
+        last_seen: object,
+        now: float,
+    ) -> tuple[bool, float | None, str | None]:
+        """Validate a wall-clock peer timestamp against freshness boundaries."""
+        if (
+            isinstance(last_seen, bool)
+            or not isinstance(last_seen, (int, float))
+            or isinstance(now, bool)
+            or not isinstance(now, (int, float))
+        ):
+            return False, None, "invalid_peer_timestamp"
+
+        last_seen_value = float(last_seen)
+        now_value = float(now)
+        if not math.isfinite(last_seen_value) or not math.isfinite(now_value):
+            return False, None, "invalid_peer_timestamp"
+
+        tolerance = settings.hem.peer_future_timestamp_tolerance_seconds
+        if last_seen_value > now_value + tolerance:
+            return False, None, "future_peer_timestamp"
+
+        stale_limit = settings.hem.peer_stale_limit_seconds
+        age = now_value - last_seen_value
+        if age > stale_limit:
+            return False, None, "stale_peer"
+
+        return True, max(0.0, age), None
 
     def eligible(
         self,
@@ -340,6 +371,10 @@ class PeerRegistry:
         eligible_peers = []
 
         for peer in self.peers.values():
+            timestamp_ok, _age, _reason = self._timestamp_status(peer.last_seen, now)
+            if not timestamp_ok:
+                continue
+
             distance = haversine_m(
                 my_lat,
                 my_lon,
@@ -351,7 +386,6 @@ class PeerRegistry:
                 peer.trust >= settings.hem.peer_minimum_trust
                 and peer.link_quality >= settings.hem.peer_minimum_link
                 and distance <= settings.hem.peer_distance_limit
-                and now - peer.last_seen <= settings.hem.peer_stale_limit_seconds
                 and peer.accepted_bytes < peer.capacity_bytes
             ):
                 eligible_peers.append((peer, distance))
@@ -382,7 +416,10 @@ class PeerRegistry:
 
         for peer in sorted(self.peers.values(), key=lambda item: item.peer_id):
             distance = haversine_m(my_lat, my_lon, peer.lat, peer.lon)
-            age = max(0.0, now - peer.last_seen)
+            timestamp_ok, age, timestamp_reason = self._timestamp_status(
+                peer.last_seen,
+                now,
+            )
             reasons: list[str] = []
             if peer.trust < settings.hem.peer_minimum_trust:
                 reasons.append("below_trust_floor")
@@ -390,14 +427,17 @@ class PeerRegistry:
                 reasons.append("below_link_quality_floor")
             if distance > distance_limit:
                 reasons.append("above_max_distance")
-            if age > stale_limit:
-                reasons.append("stale_peer")
+            if not timestamp_ok and timestamp_reason is not None:
+                reasons.append(timestamp_reason)
             if peer.accepted_bytes >= peer.capacity_bytes:
                 reasons.append("capacity_exhausted")
             if not reasons and not totp_validator(peer):
                 reasons.append("totp_not_validated")
             if reasons:
                 rejected.append(RejectedPeer(peer.peer_id, tuple(reasons)))
+                continue
+
+            if age is None:
                 continue
 
             factors = {

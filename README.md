@@ -36,6 +36,9 @@ You need Python 3.11 or newer. From the repository root:
    at least 32 bytes. The receiver and dashboard scenario controls use this
    value to authenticate local UDP frames. The dashboard key enables its
    mutating controls.
+   The shared telemetry key authenticates possession of the common key, not an
+   individual device: any holder can send a packet claiming any configured
+   device ID, and compromising one device compromises the key for all devices.
 
 3. Open three terminals at the repository root. Activate `.venv` in each.
 

@@ -107,6 +107,38 @@ The README diagram at [`README.md:32-84`](./README.md#L32) describes a single va
 
 ## Findings
 
+### Historical finding status register
+
+The statuses below preserve the original findings and summarize verification against
+the current source and tests. “Resolved” means the implementing code and a covering
+pytest test were both opened and confirmed; “Partially resolved” identifies only the
+specific parts completed; “Open” means a finding was confirmed open; “Not re-verified
+in this review” means no current-status conclusion was drawn.
+
+| ID | Status | Resolution summary and references |
+|---|---|---|
+| C1 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C2 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C3 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C4 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C5 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C6 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C7 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C8 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| C9 | Partially resolved | Peer `last_seen` now uses wall-clock epoch seconds and rejects invalid/future timestamps in [`PeerRegistry._timestamp_status()`](./simulation/hem/peers.py), covered by `test_eligible_rejects_future_timestamp_beyond_tolerance`, `test_eligible_accepts_future_timestamp_within_tolerance`, `test_eligible_tolerance_boundary_is_inclusive`, `test_eligible_stale_and_fresh_timestamps`, `test_select_skips_future_peer_and_selects_valid_peer`, `test_select_all_future_peers_returns_no_choice`, and `test_eligible_rejects_invalid_timestamp_values` in [`tests/simulation/hem/test_hem.py`](./tests/simulation/hem/test_hem.py). Timestamp-format mixing elsewhere was not re-verified in this review. |
+| C10 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S1 | Resolved | UDP frames are now HMAC-authenticated and replay checked before JSON processing in [`TelemetryAuthenticator.decode_frame()`](./simulation/security/telemetry_auth.py) and [`TelemetryUDPReceiver._admit_datagram()`](./simulation/ground_control/udp_receiver.py). Coverage includes `test_udp_receiver_authentication_replay_flood_and_malformed_traffic` and `test_telemetry_authentication_binds_sequence_and_payload` in [`tests/simulation/test_udp_receiver.py`](./tests/simulation/test_udp_receiver.py). |
+| S2 | Resolved | Vault sealing clears the plaintext reference and uses ciphertext plus a temporary transfer buffer in [`DataVault.seal()`](./simulation/hem/vault.py) and [`DataVault.open_for_transfer()`](./simulation/hem/vault.py). Coverage includes `test_prepare_seals_but_doesnt_send` and `test_vault_rejects_duplicate_ids_and_does_not_expose_sealed_plaintext` in [`tests/simulation/hem/test_hem.py`](./tests/simulation/hem/test_hem.py). |
+| S3 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S4 | Resolved | Dashboard read/mutation authentication and key fail-close behavior are implemented in [`require_api_key()`](./dashboard/server.py) and the route dependencies. Coverage includes `test_sensitive_read_routes_require_api_key_session`, `test_mutations_require_api_key_and_scenario_start_is_cancellable`, and `test_missing_api_key_configuration_fails_closed` in [`tests/dashboard/test_server.py`](./tests/dashboard/test_server.py). |
+| S5 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S6 | Resolved | Scenario completion now waits for queued telemetry and returns an authenticated ACK in [`TelemetryUDPReceiver._send_control_ack()`](./simulation/ground_control/udp_receiver.py), and [`send_scenario()`](./dashboard/server.py) validates the ACK. Coverage is `test_scenario_end_ack_waits_until_queued_telemetry_is_processed` in [`tests/simulation/test_udp_receiver.py`](./tests/simulation/test_udp_receiver.py). |
+| S7 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S8 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S9 | Not re-verified in this review | No current-status conclusion was drawn for this finding. |
+| S10 | Informational (no defect reported); test gap noted | Random 12-byte AES-GCM nonces and item/chunk-associated data are implemented in [`DataVault.seal()`](./simulation/hem/vault.py) and [`encrypt_chunk()`](./simulation/hem/exfil.py). [`tests/hem/test_crypto.py`](./tests/hem/test_crypto.py) confirms chunk integrity and replay-sensitive behavior, but no test asserts random-nonce uniqueness across repeated sealing calls. |
+| S11 | Informational (no defect reported); test gap noted | The dashboard serves fixed static paths in [`dashboard/server.py`](./dashboard/server.py); no user-controlled path construction was found in the inspected source. There is no dedicated test for this negative code-path finding. |
+
 ### Correctness and reliability
 
 | ID | Priority | Finding |
@@ -137,6 +169,29 @@ The README diagram at [`README.md:32-84`](./README.md#L32) describes a single va
 | S9 | P2 | **Operational errors are hidden or weakly surfaced.** Dashboard `read_events()` silently returns an empty list for I/O errors and skips malformed lines; HEM `_log()` silently suppresses write errors. A dashboard can look merely empty and HEM can continue without durable audit records. Evidence: [`dashboard/server.py:53-73`](./dashboard/server.py#L53-L73), [`simulation/hem/controller.py:357-370`](./simulation/hem/controller.py#L357-L370). |
 | S10 | Informational | **No AES-GCM nonce reuse or missing AAD found in the inspected paths.** Vault sealing uses 12 random bytes and item ID as AAD; chunk encryption uses 12 random bytes and binds item ID/index/count as AAD. Retries resend the same ciphertext/nonce rather than encrypting different plaintext under that nonce. No repeated-nonce test was found, but the code path inspected does not demonstrate reuse. Evidence: [`simulation/hem/vault.py:71-87`](./simulation/hem/vault.py#L71-L87), [`simulation/hem/exfil.py:27-49,83-96`](./simulation/hem/exfil.py#L27-L49). |
 | S11 | Informational | **No user-controlled filesystem path was found in the dashboard/report path.** Static files are mounted from a fixed repository directory and `FileResponse` serves a fixed `index.html`; no endpoint concatenates a request path into a file path. Evidence: [`dashboard/server.py:18-20,200-202,330-333`](./dashboard/server.py#L18-L20). |
+
+## Remaining limitations
+
+- **Shared-secret / device identity:** The shared UDP telemetry secret authenticates
+  possession of the common key, but it does not independently bind a packet to an
+  individual device. Any holder of the shared key can send packets claiming any
+  configured device ID, and compromising one device compromises the shared key for
+  all devices. This is acceptable for the current single-drone simulation because
+  the implementation has one local simulated identity and no real radio or
+  multi-device trust deployment. Future mitigation should use per-device keys
+  derived from a master secret and device ID, bind the device ID into authenticated
+  data, and add key provisioning and rotation.
+- **Peer timestamp validation:** Change 1 is limited to
+  `PeerRegistry.eligible()` and `PeerRegistry.select()` wall-clock
+  `last_seen` checks. It does not add packet-level signing or prove the sender
+  supplied the timestamp; timestamp formats elsewhere can still differ.
+- **HEM remote authentication:** HEM TOTP/challenge behavior remains a
+  same-process simulation, not independent remote authentication.
+- No findings in the register were confirmed Open in this review. C1-C8, C10, S3,
+  S5, and S7-S9 are marked Not re-verified in this review; their current status is
+  undetermined. C9 remains Partially resolved as described in the register.
+- Python-level vault cleanup is best-effort and does not guarantee forensic memory
+  erasure.
 
 **Zeroization limitation:** The vault reassigns plaintext references, clears sealed entries, and drops its key/AES object; this is best-effort Python-level cleanup, not guaranteed cryptographic erasure of memory copies. README explicitly lists forensic-grade destruction as unavailable ([`simulation/hem/vault.py:111-121`](./simulation/hem/vault.py#L111-L121), [`README.md:406-420`](./README.md#L406)).
 

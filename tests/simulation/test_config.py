@@ -79,6 +79,7 @@ def test_defaults_keep_equal_prepare_and_standby_boundary() -> None:
     assert config.trust.hysteresis_margin < (
         config.trust.evacuate_threshold - config.trust.protect_threshold
     )
+    assert config.hem.peer_future_timestamp_tolerance_seconds == 3.0
 
 
 def test_rejects_different_prepare_and_standby_boundaries() -> None:

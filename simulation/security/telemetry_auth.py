@@ -29,6 +29,8 @@ class TelemetryAuthenticator:
 
     def __init__(self, shared_secret: str | bytes | bytearray) -> None:
         """Derive a dedicated frame key so the configured shared secret is never used directly."""
+        # Shared-key authentication proves possession of the common key only;
+        # it does not bind a frame to an individual device identity.
         secret = (
             shared_secret.encode("utf-8")
             if isinstance(shared_secret, str)

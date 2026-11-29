@@ -12,8 +12,14 @@ from simulation.ml.anomaly_detector import TelemetryAnomalyDetector
 
 
 def test_development_secrets_are_ephemeral() -> None:
-    first = Settings()
-    second = Settings()
+    first = Settings(
+        _env_file=None,
+        network={"dev_mode": True, "telemetry_shared_secret": ""},
+    )
+    second = Settings(
+        _env_file=None,
+        network={"dev_mode": True, "telemetry_shared_secret": ""},
+    )
     first.initialize_runtime_secrets()
     second.initialize_runtime_secrets()
 

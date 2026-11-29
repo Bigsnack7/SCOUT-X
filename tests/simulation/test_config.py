@@ -54,7 +54,13 @@ def test_reads_nested_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> 
     assert config.network.udp_port == 12000
 
 
-def test_reads_dotenv_overrides(tmp_path: Path) -> None:
+def test_reads_dotenv_overrides(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SCOUTX_DASHBOARD", raising=False)
+    monkeypatch.delenv("SCOUTX_DASHBOARD__PORT", raising=False)
+
     dotenv_file = tmp_path / ".env"
     dotenv_file.write_text(
         "SCOUTX_DASHBOARD__PORT=8123\n",
